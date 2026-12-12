@@ -1,12 +1,14 @@
 {
   "name": "subcast-vlc",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "private": true,
   "license": "GPL-3.0-or-later",
-  "description": "Cast local videos with burned-in subtitles from VLC 3 on Windows",
+  "description": "Cast local videos with burned-in subtitles from VLC 3 on Windows, macOS and Linux",
   "engines": { "node": ">=20" },
   "scripts": {
     "setup": "node src/prepare.cjs",
+    "install:vlc": "node src/install.cjs",
+    "uninstall:vlc": "node src/install.cjs --remove",
     "test": "node --test tests/subcast.test.cjs"
   },
   "dependencies": {

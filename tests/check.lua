@@ -1,7 +1,7 @@
 -- Run inside portable VLC, using real input/playlist APIs and a local file sink.
 local function test()
     local installed = os.getenv("SUBCAST_TEST_INSTALLED")
-    local script = (installed and (os.getenv("APPDATA") .. "/vlc") or vlc.config.userdatadir())
+    local script = (installed and package.config:sub(1,1) == "\\" and (os.getenv("APPDATA") .. "/vlc") or vlc.config.userdatadir())
         .. "/lua/extensions/subcast.lua"
     -- The View menu runs the script and descriptor in an empty Lua state.
     -- Test that before exercising activation in the normal VLC environment.
@@ -13,6 +13,35 @@ local function test()
     dofile(script)
     assert(descriptor().title:match("SubCast"))
     local case = os.getenv("SUBCAST_TEST_CASE")
+    if case == "desktop" then
+        -- Use VLC's real Lua API and fetch two sections over loopback. Never
+        -- enqueue the Cast item or start receiver discovery in this test.
+        for n=1,100 do
+            if vlc.object.input() and (vlc.var.get(vlc.object.input(),"length") or 0)>0 then break end
+            vlc.misc.mwait(vlc.misc.mdate()+50000)
+        end
+        local sub = assert(os.getenv("SUBCAST_TEST_PATH"))
+        assert(matching_srt() == sub)
+        local item, reason = subcast_item("127.0.0.1", 8009, sub, 0)
+        assert(item, reason)
+        local base = assert(item.path:match("^(http://127%.0%.0%.1:%d+/%x+/)movie%.m3u8$"))
+        assert(item.options[#item.options] == "sub-file=" .. vlc.config.userdatadir() .. "/subcast/src/timing.srt")
+        for _, name in ipairs({"0.ts", "3200.ts"}) do
+            if name == "3200.ts" then
+                assert(assert(vlc.stream(base .. "delay?ms=5000")):read(32) == "5000,0")
+            end
+            local stream = assert(vlc.stream(base .. name))
+            local out = assert(io.open(os.getenv("SUBCAST_TEST_DIR") .. "/" .. name, "wb"))
+            while true do
+                local data = stream:read(32768)
+                if not data or data == "" then break end
+                out:write(data)
+            end
+            out:close()
+        end
+        vlc.misc.quit()
+        return
+    end
     local added = case == "cast-added"
     local attached = false
     for n=1,60 do

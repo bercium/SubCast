@@ -2,7 +2,7 @@
 function descriptor()
     return {
         title = "SubCast - Cast with subtitles",
-        version = "1.5",
+        version = "1.6",
         author = "SubCast",
         shortdesc = "SubCast - Cast with subtitles",
         description = "Burn the selected subtitles into a Chromecast stream.",
@@ -28,9 +28,31 @@ local commands = {
     pick_portable = [[""%ProgramFiles%\nodejs\node.exe" "%SUBCAST_PICKER%" --pick"]]
 }
 
+local function windows()
+    return package.config:sub(1, 1) == "\\"
+end
+
+local function local_path(path)
+    if not path then return false end
+    if windows() then return path:match("^%a:[/\\]") ~= nil end
+    return path:sub(1, 1) == "/"
+end
+
+local function helper_command(action)
+    if windows() then return commands[action] end
+    local function quote(value)
+        return "'" .. value:gsub("'", "'\\''") .. "'"
+    end
+    local root = vlc.config.userdatadir() .. "/subcast"
+    local script = action == "discover" and "discover.cjs" or "launch.cjs"
+    local flags = {discover="--list", serve="--serve", pick="--pick"}
+    return "/bin/sh " .. quote(root .. "/tools/run") .. " " ..
+        quote(root .. "/src/" .. script) .. " " .. flags[action]
+end
+
 local function helper(action)
     local ok, output = pcall(function()
-        local p = assert(io.popen(commands[action], "r"))
+        local p = assert(io.popen(helper_command(action), "r"))
         local data = ""
         if action == "pick" or action == "pick_portable" then
             for line in p:lines() do
@@ -43,7 +65,8 @@ local function helper(action)
         p:close()
         return data
     end)
-    return ok and output or ""
+    if ok then return output end
+    return (action == "pick" or action == "pick_portable") and "ERROR" or ""
 end
 
 local function valid_ip(ip)
@@ -100,7 +123,7 @@ end
 
 local function playback_url(query)
     local path, origin = request_helper(query)
-    if not origin then return nil, "SubCast helper unavailable. Run Install SubCast.cmd again." end
+    if not origin then return nil, "SubCast helper unavailable. Reinstall SubCast and restart VLC." end
     if not path or not (path:match("^/%x+/movie%.ts$") or path:match("^/%x+/movie%.m3u8$")) then
         return nil, "Cannot prepare this video. Check both file paths and formats."
     end
@@ -108,7 +131,7 @@ local function playback_url(query)
 end
 
 local function readable(path)
-    if not path or not path:match("^%a:[/\\]") then return false end
+    if not local_path(path) then return false end
     local f = vlc.io.open(path, "rb")
     if not f then return false end
     f:close()
@@ -125,7 +148,7 @@ local function previous_srt(video)
         local line = ini:read("*l")
         if not line then break end
         if line:match("^filedialog%-path=") then
-            url = line:match("(file:///%a:/.-%.[sS][rR][tT])%)%s*$")
+            url = line:match("(file:///.-%.[sS][rR][tT])%)%s*$")
             break
         end
     end
@@ -198,8 +221,8 @@ function subcast_item(ip, port, path, delay)
     delay = delay or input_delay(input)
     if path ~= "" then
         local video = vlc.strings.make_path(uri)
-        if not video or not video:match("^%a:[/\\]") then return nil, "Choose a video on a local drive." end
-        if not path:match("^%a:[/\\]") then return nil, "Enter a full local subtitle file path." end
+        if not local_path(video) then return nil, "Choose a video on a local drive." end
+        if not local_path(path) then return nil, "Enter a full local subtitle file path." end
         local ext = path:lower():match("%.([%w]+)$")
         if not ({srt=true,ass=true,ssa=true,vtt=true})[ext] then return nil, "Use SRT, ASS, SSA or VTT." end
         if not readable(path) then return nil, "Cannot read the subtitle file." end
@@ -215,9 +238,15 @@ function subcast_item(ip, port, path, delay)
         if length > 0 then
             -- VLC's native delay shortcuts require a selected SPU. This
             -- track's only cue lies past the end of every supported playlist.
-            local folder = portable_base() and os.getenv("SUBCAST_PICKER"):match("^(.*)[/\\]")
-                or (os.getenv("LOCALAPPDATA") .. "\\SubCast\\src")
-            table.insert(options, "sub-file=" .. folder .. "\\timing.srt")
+            local timing
+            if windows() then
+                local folder = portable_base() and os.getenv("SUBCAST_PICKER"):match("^(.*)[/\\]")
+                    or (os.getenv("LOCALAPPDATA") .. "\\SubCast\\src")
+                timing = folder .. "\\timing.srt"
+            else
+                timing = vlc.config.userdatadir() .. "/subcast/src/timing.srt"
+            end
+            table.insert(options, "sub-file=" .. timing)
         end
         if length > 0 and time > 0 then table.insert(options, "start-time=" .. time) end
         -- FFmpeg already burned in this track, so VLC only has to cast it.
@@ -353,7 +382,7 @@ local function timing_dialog(uri, base)
     dialog:add_label("Jump to (h:mm:ss)", 1, 3)
     local target = dialog:add_text_input(string.format("%d:%02d:%02d",
         math.floor(seconds/3600), math.floor(seconds/60)%60, seconds%60), 2, 3)
-    status = dialog:add_label("Use G or H in VLC. Buffered captions keep their timing.", 1, 4, 3, 1)
+    status = dialog:add_label("Use VLC's subtitle delay. Buffered captions keep their timing.", 1, 4, 3, 1)
     local function update(jump)
         local input = session_input()
         if not input then return end

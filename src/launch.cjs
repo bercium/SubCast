@@ -7,7 +7,8 @@ const http = require('node:http')
 const { Transform } = require('node:stream')
 const root = path.join(__dirname, '..')
 const vlc = path.join(root, 'runtime/vlc.exe')
-const ffmpeg = path.join(root, 'tools/ffmpeg.exe')
+const windows = process.platform === 'win32'
+const ffmpeg = windows ? path.join(root, 'tools/ffmpeg.exe') : process.env.SUBCAST_FFMPEG
 // 150 full AAC frames at 48 kHz. Exclude the encoder priming packet so
 // adjacent sections never overlap.
 const segmentMs = 3200
@@ -32,7 +33,18 @@ function subtitleCount(url, res) {
 }
 
 // A fixed picker command. The chosen filename only travels over stdout.
-function pickSubtitle() {
+function pickerCommand() {
+  const title = 'Choose subtitles for SubCast'
+  if (process.platform === 'darwin') {
+    return ['/usr/bin/osascript', ['-e',
+      'try\nreturn POSIX path of (choose file with prompt "' + title + '")\non error number -128\nreturn ""\nend try']]
+  }
+  if (!windows) {
+    if (fs.existsSync('/usr/bin/zenity')) {
+      return ['/usr/bin/zenity', ['--file-selection', '--title=' + title]]
+    }
+    return ['/usr/bin/kdialog', ['--title', title, '--getopenfilename']]
+  }
   const script = [
     'Add-Type -AssemblyName System.Windows.Forms',
     '[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)',
@@ -44,20 +56,29 @@ function pickSubtitle() {
     '$dialog.Dispose()'
   ].join('\n')
   const shell = path.join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe')
-  const picker = spawn(shell, ['-NoProfile', '-STA', '-Command', script],
-    { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] })
+  return [shell, ['-NoProfile', '-STA', '-Command', script]]
+}
+
+function pickSubtitle() {
+  const [shell, args] = pickerCommand()
+  const picker = spawn(shell, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] })
   const wake = setInterval(() => process.stdout.write('\n'), 2000)
   let selected = ''
   picker.stdout.setEncoding('utf8').on('data', chunk => { selected += chunk })
   picker.once('error', () => { process.exitCode = 1 })
   picker.once('close', code => {
     clearInterval(wake)
-    process.stdout.write(code ? 'ERROR\n' : selected.trim() + '\n')
+    const cancelled = process.platform === 'linux' && code === 1
+    process.stdout.write(code !== 0 && !cancelled ? 'ERROR\n' : selected.trim() + '\n')
   })
 }
 
+function localPath(name, win = windows) {
+  return typeof name === 'string' && (win ? /^[a-z]:[\\/]/i.test(name) : name.startsWith('/'))
+}
+
 function mediaFile(name, allowed) {
-  return name && /^[a-z]:[\\/]/i.test(name) && allowed.test(name) &&
+  return localPath(name) && allowed.test(name) &&
     fs.statSync(name, { throwIfNoEntry: false })?.isFile()
 }
 
@@ -98,7 +119,7 @@ function continuousPackets(counters) {
 
 function stream({ file, sub, audio, start, delay, counters }, res, duration) {
   // Escape both FFmpeg option and filtergraph syntax. No shell is involved.
-  const filename = sub.replaceAll('\\', '/').replace(/[':]/g, '\\$&')
+  const filename = (windows ? sub.replaceAll('\\', '/') : sub).replace(/[\\':]/g, '\\$&')
     .replace(/[\\'\[\],;]/g, '\\$&')
   // Keep the original timestamps for subtitle rendering when resuming.
   const filter = delay
@@ -272,7 +293,7 @@ function start(args) {
   })
 }
 
-module.exports = { playlist, continuousPackets, validDelay }
+module.exports = { playlist, continuousPackets, validDelay, localPath }
 
 if (require.main === module) {
   if (process.argv[2] === '--serve') bootstrap()

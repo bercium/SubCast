@@ -1,8 +1,40 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
 const { Readable } = require('node:stream')
-const { playlist, validDelay, continuousPackets } = require('../src/launch.cjs')
+const { playlist, validDelay, continuousPackets, localPath } = require('../src/launch.cjs')
+const { locations, launcher } = require('../src/platform.cjs')
 const discover = require('../src/discover.cjs')
+
+test('install into the per-user VLC data directory for each desktop', () => {
+  const home = { HOME: '/home/Some User' }
+  assert.equal(locations('linux', home).extension, '/home/Some User/.local/share/vlc/lua/extensions/subcast.lua')
+  assert.equal(locations('linux', { ...home, XDG_DATA_HOME: '/custom' }).local, '/custom/vlc/subcast')
+  assert.throws(() => locations('linux', { ...home, XDG_DATA_HOME: 'relative' }))
+  assert.equal(locations('darwin', home).extension,
+    '/home/Some User/Library/Application Support/org.videolan.vlc/lua/extensions/subcast.lua')
+  assert.deepEqual(locations('win32', { APPDATA: 'C:\\Roaming', LOCALAPPDATA: 'C:\\Local' }),
+    { extension: 'C:\\Roaming\\vlc\\lua\\extensions\\subcast.lua', local: 'C:\\Local\\SubCast' })
+})
+
+test('accept only local absolute paths in the current OS syntax', () => {
+  for (const win of [true, false]) {
+    for (const path of ['movie.mp4', '../clip.srt', 'https://example.org/a.srt', null]) {
+      assert.equal(localPath(path, win), false)
+    }
+    assert.equal(localPath("D:\\Video\\Jane's Movie.mp4", win), win)
+    assert.equal(localPath('/Volumes/Film/Čas 1.srt', win), !win)
+  }
+})
+
+test('generated launcher preserves literal arguments without relying on PATH',
+  { skip: process.platform === 'win32' }, () => {
+    const ff = "/Users/Jo's files/$(false) ffmpeg"
+    const input = launcher(process.execPath, ff)
+    const script = 'process.stdout.write(process.env.SUBCAST_FFMPEG + process.argv[1])'
+    const output = require('node:child_process').execFileSync('/bin/sh',
+      ['-s', '--', '-e', script, ' * $HOME'], { input, env: { PATH: '/missing' } })
+    assert.equal(output.toString(), ff + ' * $HOME')
+  })
 
 test('a seekable playlist covers the full duration, including a partial last section', () => {
   const vod = playlist(7001)
