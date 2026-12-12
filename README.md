@@ -2,20 +2,44 @@
 
 Cast a local movie from VLC for Windows with the subtitles burned into the video. The receiver gets the captions as part of the picture, even when it cannot read the original subtitle file. The movie and subtitle files stay unchanged.
 
-**Tested with VLC 3.0.24 x64 on Windows using a local Cast receiver simulator.** Physical TV compatibility can vary. This is an independent project.
+**Windows x64 only.** macOS and Linux are currently unsupported. SubCast is an independent project tested with VLC 3.0.24 x64 and a local Cast receiver simulator. Physical TV compatibility can vary.
 
-## Install
+## Install on Windows
 
-1. Install [VLC 3 for Windows](https://www.videolan.org/vlc/download-windows.html) and [Node.js LTS](https://nodejs.org/en/download) for Windows x64. Use Node.js 20 or newer with npm in the default `C:\Program Files\nodejs` folder.
-2. [Download the source ZIP](https://github.com/bercium/SubCast/archive/refs/heads/main.zip) and extract it to a writable folder, or run `git clone https://github.com/bercium/SubCast.git`.
-3. Close VLC and double-click **Install SubCast.cmd**. The first run needs internet access and Windows' built-in `curl.exe` and `tar.exe`. No Python or compiler is required for normal use.
-4. Open VLC normally. Look for **View → SubCast - Cast with subtitles**.
+Install SubCast once for your Windows account. After that, open VLC normally. SubCast starts its helper automatically when you need it. You can leave **Start SubCast.cmd** and **Try SubCast.cmd** alone.
 
-The installer uses the npm lock file, downloads the Windows wheel for [imageio-ffmpeg 0.6.0](https://pypi.org/project/imageio-ffmpeg/0.6.0/), verifies SHA-256 hashes for the wheel and FFmpeg executable, and generates a one-minute demo locally. Neither VLC nor FFmpeg binaries are included in this repository.
+### 1. Get VLC and Node.js
+
+- Install [VLC 3 for Windows](https://www.videolan.org/vlc/download-windows.html) (64-bit) if you don't already have it.
+- Install [Node.js LTS](https://nodejs.org/en/download) using the **Windows x64 installer (.msi)**. Keep the default options, including npm and the folder `C:\Program Files\nodejs`. SubCast requires Node.js 20 or newer. Keep Node.js installed for playback.
+
+### 2. Download and install SubCast
+
+1. **[Download SubCast as a ZIP](https://github.com/bercium/SubCast/archive/refs/heads/main.zip)**. In File Explorer, right-click the ZIP, choose **Extract All**, and select a folder you can write to, such as Documents.
+2. Exit VLC completely. Open the extracted **SubCast-main** folder containing `README.md` and `src`. Running the installer from inside the ZIP can leave it without the files it needs.
+3. Double-click **Install SubCast.cmd**. If Windows hides file extensions, it appears as **Install SubCast**. Stay connected to the internet while it downloads the dependencies and creates a short demo.
+4. Wait for **SubCast installed and verified.** Press any key to close the installer. Keep the extracted folder for the demo and uninstaller.
+5. Reopen VLC and check **View → SubCast - Cast with subtitles**. If you see that entry, the extension is installed. You can check this without turning on your TV.
+
+<details>
+<summary>Prefer Git or want to know what the installer downloads?</summary>
+
+Run `git clone https://github.com/bercium/SubCast.git`, open the cloned folder and follow steps 2–5 above.
+
+The installer uses the npm lock file and Windows' built-in `curl.exe` and `tar.exe`. It downloads the Windows package for [imageio-ffmpeg 0.6.0](https://pypi.org/project/imageio-ffmpeg/0.6.0/) and verifies SHA-256 hashes for the package and FFmpeg executable. You don't need to install FFmpeg, Python or a compiler yourself. VLC program files and preferences stay unchanged.
+
+</details>
+
+### 3. Try the optional demo
+
+1. Connect the PC and a Google Cast receiver to the same local network. In VLC, leave **Playback → Renderer** on **Local**.
+2. Choose **Media → Open File** and open `sample\SubCast.mp4` from the extracted folder. Pause at the start while you set up the TV.
+3. Open **View → SubCast - Cast with subtitles**, choose your TV and check that **Subtitle file** ends in `SubCast.srt`. If the field is empty, click **Browse...** and select it from the same folder.
+4. Click **Cast**. Look for a moving test pattern with captions that change every ten seconds. The one-minute demo is silent by design. Click **Stop** in VLC to end the test.
 
 ## Cast a movie
 
-1. Open a movie in VLC. For a first test, open [the sample folder](sample) and play the generated `SubCast.mp4`. Its audio is silent.
+1. Open a local movie in VLC.
 2. Leave **Playback → Renderer** on **Local**. Select the audio track you want. You can pause at a starting point.
 3. Open **View → SubCast - Cast with subtitles** and choose the TV.
 4. Check the subtitle selection below, then click **Cast**. Use VLC’s Stop button to finish.
@@ -50,7 +74,9 @@ Drag VLC's seek bar or use **Timing and jump** to enter a time such as `0:42:30`
 
 | Problem | What to check |
 | --- | --- |
-| SubCast is missing | Fully exit VLC and reopen it. Check the installer output and the extension path below. |
+| Installer can't find Node.js | Check that `C:\Program Files\nodejs\node.exe` exists. If it's missing, use the Windows x64 Node.js installer with its default options, then run **Install SubCast.cmd** again. |
+| Installer stops before the success message | Check the error in the installer window. Make sure you extracted the whole ZIP to a writable folder and have internet access. For an incomplete download, try a fresh extraction in a new folder. |
+| SubCast is missing from View | Paste `%APPDATA%\vlc\lua\extensions` into File Explorer's address bar and look for `subcast.lua`. If missing, rerun the installer under the account you use for VLC. If present, exit all VLC windows and reopen VLC 3. |
 | No TV appears | Put both devices on the same local network. Try **Scan again** or enter the receiver's IPv4 address. Manual entry uses TCP port 8009. |
 | Blank TV or no sound | Check **Renderer → Local**, the selected SRT, and the audio track. The TV needs access to VLC on TCP port 18010 on the PC. Try the demo to isolate a movie-specific problem. |
 | Captions look wrong | Prefer UTF-8 SRT. Confirm the file matches the movie's edition. ASS, SSA and VTT are accepted but less tested. |
@@ -68,9 +94,8 @@ Use a trusted local network. SubCast discovers receivers over mDNS. The TV conne
 
 ## Update or remove
 
-Keep the checkout for the installer and uninstaller. Normal playback runs from your Windows profile.
-
-- **Update** by closing VLC, getting the latest source and running **Install SubCast.cmd** again. If the dependency lock file changed, run `npm ci --ignore-scripts` in the project folder first.
+- **Update from a ZIP** by closing VLC, extracting the latest ZIP into a fresh folder and running **Install SubCast.cmd** again. You can leave the previous version installed during the update.
+- **Update from Git** by closing VLC and running `git pull --ff-only` in the project folder. If the dependency lock file changed, run `npm ci --ignore-scripts` before running **Install SubCast.cmd** again.
 - **Remove** by closing VLC and running **Uninstall SubCast.cmd**. The installer checks recorded file hashes before replacing or removing files. If you edited a managed file, preserve your changes and restore the installed version first.
 
 The extension lives at `%APPDATA%\vlc\lua\extensions\subcast.lua`. The timing track, helper and dependencies live under `%LOCALAPPDATA%\SubCast`. VLC program files and preferences stay unchanged. Resetting the VLC profile may remove the menu entry.
