@@ -14,23 +14,25 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
+          package-manager-cache: false
       - run: npm test
       - name: Install Linux media tools
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y vlc ffmpeg fonts-dejavu-core
-      - name: Install macOS media tools
+      - name: Install macOS FFmpeg
         if: runner.os == 'macOS'
-        run: |
-          brew install ffmpeg-full
-          brew install --cask vlc
+        run: brew install ffmpeg-full
+      - name: Install macOS VLC
+        if: runner.os == 'macOS'
+        run: brew install --cask vlc
       - name: Test the installed Lua extension in VLC
         if: runner.os != 'Windows'
         run: node tests/desktop.cjs

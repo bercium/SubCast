@@ -463,7 +463,7 @@ function activate()
     local base = session_base(uri)
     if base then return timing_dialog(uri, base) end
     dialog:add_label("<b>Cast with subtitles</b>", 1, 1, 3, 1)
-    dialog:add_label("Keep Playback &gt; Renderer set to Local.", 1, 2, 3, 1)
+    dialog:add_label("Keep Playback &gt; Renderer on Local or No renderer.", 1, 2, 3, 1)
     dialog:add_label("TV", 1, 3)
     selector = dialog:add_dropdown(2, 3, 1, 1)
     dialog:add_button(portable_base() and "Reload list" or "Scan again", load_devices, 3, 3)
